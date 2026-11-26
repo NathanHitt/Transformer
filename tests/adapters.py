@@ -8,8 +8,11 @@ import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
-from bpe_tokenization import train_bpe
+from src.bpe_tokenization import train_bpe
+from src.bpe_encode_decode import Tokenizer
 
+from src.transformer import LinearModel, EmbeddingModel, RMSNormModel, SwiGLU_FFN, RoPE, softmax, scaled_dot_product_attention, Causal_Multihead_Self_Attention, TransfomerBlock, Transformer, cross_entropy_loss
+from src.optimization import AdamW, lr_cosine_schedule, clip_grads, get_batch, save_checkpoint, load_checkpoint
 
 def run_linear(
     d_in: int,
@@ -30,7 +33,11 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
 
-    raise NotImplementedError
+    model = LinearModel(in_features=d_in, out_features=d_out)
+    model.load_state_dict({"W": weights})
+
+    return model(in_features)
+    
 
 
 def run_embedding(
@@ -52,7 +59,10 @@ def run_embedding(
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
 
-    raise NotImplementedError
+    model = EmbeddingModel(num_embeddings=vocab_size, embedding_dim=d_model)
+    model.load_state_dict({"embedding_matrix": weights})
+
+    return model(token_ids)
 
 
 def run_swiglu(
@@ -81,10 +91,14 @@ def run_swiglu(
     # If your state dict keys match, you can use `load_state_dict()`
     # swiglu.load_state_dict(weights)
     # You can also manually assign the weights
-    # swiglu.w1.weight.data = w1_weight
-    # swiglu.w2.weight.data = w2_weight
-    # swiglu.w3.weight.data = w3_weight
-    raise NotImplementedError
+
+    swiglu = SwiGLU_FFN(d_model = d_model, d_ff=d_ff)
+
+    swiglu.load_state_dict({"W1": w1_weight, "W2": w2_weight, "W3": w3_weight})
+
+    return swiglu(in_features)
+
+    
 
 
 def run_scaled_dot_product_attention(
@@ -105,7 +119,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    raise NotImplementedError
+    return scaled_dot_product_attention(queries=Q, keys=K, values=V, mask=mask)
 
 
 def run_multihead_self_attention(
@@ -139,7 +153,9 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    network = Causal_Multihead_Self_Attention(d_model=d_model, num_heads=num_heads, theta = 10_000, max_seq_len=10)
+    network.load_state_dict({"W_q": q_proj_weight.T, "W_k": k_proj_weight.T, "W_v": v_proj_weight.T, "W_o": o_proj_weight.T})
+    return network.forward(x=in_features, useRope=False)
 
 
 def run_multihead_self_attention_with_rope(
@@ -179,7 +195,9 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    network = Causal_Multihead_Self_Attention(d_model=d_model, num_heads=num_heads, theta = theta, max_seq_len=max_seq_len)
+    network.load_state_dict({"W_q": q_proj_weight.T, "W_k": k_proj_weight.T, "W_v": v_proj_weight.T, "W_o": o_proj_weight.T})
+    return network.forward(x=in_features, useRope=True, token_positions=token_positions)
 
 
 def run_rope(
@@ -201,7 +219,11 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
-    raise NotImplementedError
+
+    rope = RoPE(theta = theta, d_k = d_k, max_seq_len=max_seq_len)
+
+    return rope.forward(x= in_query_or_key, token_positions = token_positions)
+    
 
 
 def run_transformer_block(
@@ -211,70 +233,39 @@ def run_transformer_block(
     max_seq_len: int,
     theta: float,
     weights: dict[str, Tensor],
-    in_features: Float[Tensor, " batch sequence_length d_model"],
-) -> Float[Tensor, " batch sequence_length d_model"]:
-    """
-    Given the weights of a pre-norm Transformer block and input features,
-    return the output of running the Transformer block on the input features.
+    in_features: Float[Tensor, "batch sequence_length d_model"],
+) -> Float[Tensor, "batch sequence_length d_model"]:
 
-    This function should use RoPE.
-    Depending on your implementation, you may simply need to pass the relevant args
-    to your TransformerBlock constructor, or you may need to initialize your own RoPE
-    class and pass that instead.
+    block = TransfomerBlock(
+        d_model=d_model,
+        num_heads=num_heads,
+        d_ff=d_ff,
+        max_seq_len=max_seq_len,
+        theta=theta,
+        device=in_features.device,
+        dtype=in_features.dtype,
+    )
 
-    Args:
-        d_model (int): The dimensionality of the Transformer block input.
-        num_heads (int): Number of heads to use in multi-headed attention. `d_model` must be
-            evenly divisible by `num_heads`.
-        d_ff (int): Dimensionality of the feed-forward inner layer.
-        max_seq_len (int): Maximum sequence length to pre-cache if your implementation does that.
-        theta (float): RoPE parameter.
-        weights (dict[str, Tensor]):
-            State dict of our reference implementation.
-            The keys of this dictionary are:
-            - `attn.q_proj.weight`
-                The query projections for all `num_heads` attention heads.
-                Shape is (d_model, d_model).
-                The rows are ordered by matrices of shape (num_heads, d_k),
-                so `attn.q_proj.weight == torch.cat([q_heads.0.weight, ..., q_heads.N.weight], dim=0)`.
-            - `attn.k_proj.weight`
-                The key projections for all `num_heads` attention heads.
-                Shape is (d_model, d_model).
-                The rows are ordered by matrices of shape (num_heads, d_k),
-                so `attn.k_proj.weight == torch.cat([k_heads.0.weight, ..., k_heads.N.weight], dim=0)`.
-            - `attn.v_proj.weight`
-                The value projections for all `num_heads` attention heads.
-                Shape is (d_model, d_model).
-                The rows are ordered by matrices of shape (num_heads, d_v),
-                so `attn.v_proj.weight == torch.cat([v_heads.0.weight, ..., v_heads.N.weight], dim=0)`.
-            - `attn.output_proj.weight`
-                Weight of the multi-head self-attention output projection
-                Shape is (d_model, d_model).
-            - `ln1.weight`
-                Weights of affine transform for the first RMSNorm
-                applied in the transformer block.
-                Shape is (d_model,).
-            - `ffn.w1.weight`
-                Weight of the first linear transformation in the FFN.
-                Shape is (d_ff, d_model).
-            - `ffn.w2.weight`
-                Weight of the second linear transformation in the FFN.
-                Shape is (d_model, d_ff).
-            - `ffn.w3.weight`
-                Weight of the third linear transformation in the FFN.
-                Shape is (d_ff, d_model).
-            - `ln2.weight`
-                Weights of affine transform for the second RMSNorm
-                applied in the transformer block.
-                Shape is (d_model,).
-        in_features (Float[Tensor, "batch sequence_length d_model"]):
-            Tensor to run your implementation on.
+    # Map reference parameter names to your implementation
+    mapped_weights = {
+        "causal_mha.W_q": weights["attn.q_proj.weight"].T,
+        "causal_mha.W_k": weights["attn.k_proj.weight"].T,
+        "causal_mha.W_v": weights["attn.v_proj.weight"].T,
+        "causal_mha.W_o": weights["attn.output_proj.weight"].T,
 
-    Returns:
-        Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
-        running the Transformer block on the input features while using RoPE.
-    """
-    raise NotImplementedError
+        "norm_1.gain_vector": weights["ln1.weight"],
+        "norm_2.gain_vector": weights["ln2.weight"],
+
+        "ffn.W1": weights["ffn.w1.weight"],
+        "ffn.W2": weights["ffn.w2.weight"],
+        "ffn.W3": weights["ffn.w3.weight"],
+    }
+
+    block.load_state_dict(mapped_weights, strict=True)
+
+    return block(in_features)
+    
+
 
 
 def run_transformer_lm(
@@ -286,77 +277,54 @@ def run_transformer_lm(
     d_ff: int,
     rope_theta: float,
     weights: dict[str, Tensor],
-    in_indices: Int[Tensor, " batch_size sequence_length"],
-) -> Float[Tensor, " batch_size sequence_length vocab_size"]:
-    """Given the weights of a Transformer language model and input indices,
-    return the output of running a forward pass on the input indices.
+    in_indices: Int[Tensor, "batch_size sequence_length"],
+) -> Float[Tensor, "batch_size sequence_length vocab_size"]:
 
-    This function should use RoPE.
+    # Initialize your Transformer
+    t = Transformer(
+        d_model=d_model,
+        num_heads=num_heads,
+        theta=rope_theta,
+        vocab_size=vocab_size,
+        d_ff=d_ff,
+        num_layers=num_layers,
+        max_seq_len=context_length,
+        device=in_indices.device,
+        dtype=weights["token_embeddings.weight"].dtype,
+    )
 
-    Args:
-        vocab_size (int): The number of unique items in the output vocabulary to be predicted.
-        context_length (int): The maximum number of tokens to process at once.
-        d_model (int): The dimensionality of the model embeddings and sublayer outputs.
-        num_layers (int): The number of Transformer layers to use.
-        num_heads (int): Number of heads to use in multi-headed attention. `d_model` must be
-            evenly divisible by `num_heads`.
-        d_ff (int): Dimensionality of the feed-forward inner layer (section 3.3).
-        rope_theta (float): The RoPE $\\Theta$ parameter.
-        weights (dict[str, Tensor]):
-            State dict of our reference implementation. {num_layers} refers to an
-            integer between `0` and `num_layers - 1` (the layer index).
-            The keys of this dictionary are:
-            - `token_embeddings.weight`
-                Token embedding matrix. Shape is (vocab_size, d_model).
-            - `layers.{num_layers}.attn.q_proj.weight`
-                The query projections for all `num_heads` attention heads.
-                Shape is (num_heads * (d_model / num_heads), d_model).
-                The rows are ordered by matrices of shape (num_heads, d_k),
-                so `attn.q_proj.weight == torch.cat([q_heads.0.weight, ..., q_heads.N.weight], dim=0)`.
-            - `layers.{num_layers}.attn.k_proj.weight`
-                The key projections for all `num_heads` attention heads.
-                Shape is (num_heads * (d_model / num_heads), d_model).
-                The rows are ordered by matrices of shape (num_heads, d_k),
-                so `attn.k_proj.weight == torch.cat([k_heads.0.weight, ..., k_heads.N.weight], dim=0)`.
-            - `layers.{num_layers}.attn.v_proj.weight`
-                The value projections for all `num_heads` attention heads.
-                Shape is (num_heads * (d_model / num_heads), d_model).
-                The rows are ordered by matrices of shape (num_heads, d_v),
-                so `attn.v_proj.weight == torch.cat([v_heads.0.weight, ..., v_heads.N.weight], dim=0)`.
-            - `layers.{num_layers}.attn.output_proj.weight`
-                Weight of the multi-head self-attention output projection
-                Shape is ((d_model / num_heads) * num_heads, d_model).
-            - `layers.{num_layers}.ln1.weight`
-                Weights of affine transform for the first RMSNorm
-                applied in the transformer block.
-                Shape is (d_model,).
-            - `layers.{num_layers}.ffn.w1.weight`
-                Weight of the first linear transformation in the FFN.
-                Shape is (d_ff, d_model).
-            - `layers.{num_layers}.ffn.w2.weight`
-                Weight of the second linear transformation in the FFN.
-                Shape is (d_model, d_ff).
-            - `layers.{num_layers}.ffn.w3.weight`
-                Weight of the third linear transformation in the FFN.
-                Shape is (d_ff, d_model).
-            - `layers.{num_layers}.ln2.weight`
-                Weights of affine transform for the second RMSNorm
-                applied in the transformer block.
-                Shape is (d_model,).
-            - `ln_final.weight`
-                Weights of affine transform for RMSNorm applied to the output of the final transformer block.
-                Shape is (d_model, ).
-            - `lm_head.weight`
-                Weights of the language model output embedding.
-                Shape is (vocab_size, d_model).
-        in_indices (Int[Tensor, "batch_size sequence_length"]) Tensor with input indices to run the language model on. Shape is (batch_size, sequence_length), where
-            `sequence_length` is at most `context_length`.
+    # Map reference weights to your implementation
+    mapped_weights = {
+        "embedding.embedding_matrix": weights["token_embeddings.weight"],
+        "post_norm.gain_vector": weights["ln_final.weight"],
+        "linear.W": weights["lm_head.weight"],
+    }
 
-    Returns:
-        Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
-        next-word distribution for each token.
-    """
-    raise NotImplementedError
+    # Map weights for each Transformer block
+    for i in range(num_layers):
+        ref = f"layers.{i}"
+        target = f"transformer_layers.{i}"
+
+        mapped_weights.update({
+            f"{target}.causal_mha.W_q": weights[f"{ref}.attn.q_proj.weight"].T,
+            f"{target}.causal_mha.W_k": weights[f"{ref}.attn.k_proj.weight"].T,
+            f"{target}.causal_mha.W_v": weights[f"{ref}.attn.v_proj.weight"].T,
+            f"{target}.causal_mha.W_o": weights[f"{ref}.attn.output_proj.weight"].T,
+
+            f"{target}.norm_1.gain_vector": weights[f"{ref}.ln1.weight"],
+            f"{target}.norm_2.gain_vector": weights[f"{ref}.ln2.weight"],
+
+            f"{target}.ffn.W1": weights[f"{ref}.ffn.w1.weight"],
+            f"{target}.ffn.W2": weights[f"{ref}.ffn.w2.weight"],
+            f"{target}.ffn.W3": weights[f"{ref}.ffn.w3.weight"],
+        })
+
+    # Load all weights
+    t.load_state_dict(mapped_weights, strict=True)
+
+    # Forward pass
+    return t(in_indices)
+
 
 
 def run_rmsnorm(
@@ -379,7 +347,11 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+    model = RMSNormModel(d_model = d_model, eps=eps)
+
+    model.load_state_dict({"gain_vector": weights})
+
+    return model(in_features)
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
@@ -416,7 +388,7 @@ def run_get_batch(
         is the sampled input sequences, and the second tuple item is the corresponding
         language modeling labels.
     """
-    raise NotImplementedError
+    return get_batch(x= dataset, batch_size= batch_size, context_length= context_length, device = device)
 
 
 def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, " ..."]:
@@ -432,7 +404,7 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
-    raise NotImplementedError
+    return softmax(tensor=in_features, i=dim)
 
 
 def run_cross_entropy(
@@ -450,7 +422,7 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
-    raise NotImplementedError
+    return cross_entropy_loss(predicted_logits=inputs, targets=targets)
 
 
 def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
@@ -462,14 +434,14 @@ def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm:
 
     The gradients of the parameters (parameter.grad) should be modified in-place.
     """
-    raise NotImplementedError
+    return clip_grads(params=parameters, max_l2_norm=max_l2_norm)
 
 
 def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    raise NotImplementedError
+    return AdamW
 
 
 def run_get_lr_cosine_schedule(
@@ -497,7 +469,7 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    raise NotImplementedError
+    return lr_cosine_schedule(t = it, a_max = max_learning_rate, a_min = min_learning_rate, T_w = warmup_iters, T_c = cosine_cycle_iters)
 
 
 def run_save_checkpoint(
@@ -516,7 +488,7 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    raise NotImplementedError
+    return save_checkpoint(model = model, optimizer= optimizer, iteration= iteration, out=out)
 
 
 def run_load_checkpoint(
@@ -537,7 +509,7 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    raise NotImplementedError
+    return load_checkpoint(src=src, model = model, optimizer=optimizer)
 
 
 def get_tokenizer(
@@ -560,7 +532,8 @@ def get_tokenizer(
     Returns:
         A BPE tokenizer that uses the provided vocab, merges, and special tokens.
     """
-    raise NotImplementedError
+    return Tokenizer(vocab, merges, special_tokens)
+    
 
 
 def run_train_bpe(

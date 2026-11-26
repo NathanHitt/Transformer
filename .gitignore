@@ -162,3 +162,9 @@ cython_debug/
 
 .ruff_cache/
 *.zip
+
+temp.py
+
+vocab.pkl 
+
+merges.pkl

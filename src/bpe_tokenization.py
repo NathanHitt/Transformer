@@ -2,7 +2,7 @@ import regex as re
 import heapq
 from collections import Counter
 from collections import defaultdict
-from find_chunk_boundaries import find_chunk_boundaries
+from src.find_chunk_boundaries import find_chunk_boundaries
 from multiprocessing import Pool
 import pickle
 from tqdm import tqdm
@@ -26,6 +26,7 @@ class Lexicographic_Compare:
 
         return False
     
+    
 def pre_tokenize(corpus: str, pre_tokens, pattern):
     matches = re.finditer(pattern, corpus)
 
@@ -36,8 +37,6 @@ def pre_tokenize(corpus: str, pre_tokens, pattern):
     return pre_tokens
 
 
-# convert to max heap
-# 
 def construct_pair_counter(pre_tokens_to_freq):
     pair_counter = defaultdict(int)
     pair_heap = []
@@ -58,7 +57,6 @@ def construct_pair_counter(pre_tokens_to_freq):
 
 def find_max_bp(pair_counter, pair_heap):
 
-
     while (True):
         temp = heapq.heappop(pair_heap)
         bp1 = temp.bp1
@@ -69,15 +67,15 @@ def find_max_bp(pair_counter, pair_heap):
         if count == pair_counter[(bp1, bp2)]:
             # not stale!
             return (bp1, bp2)
+        
 
 def perform_train(pre_tokens_to_freq, pair_counter, pair_heap):
 
     max_bp = find_max_bp(pair_counter, pair_heap)
-
-    # perform merge
     new_pre_token_to_freq = defaultdict(int)
-
     pairs_to_update = set()
+
+    # build new pre_tokens_to_freq by merging in max_bp
     for pre_token, count in pre_tokens_to_freq.items():
         new_pre_token = []
         index = 0
@@ -101,11 +99,12 @@ def perform_train(pre_tokens_to_freq, pair_counter, pair_heap):
                 new_pre_token.append(merge_token)
                 index += 2
 
+        # build new pre_token entry in freq dict after merge iteration
         new_pre_token_to_freq[tuple(new_pre_token)] += count
 
-
+        # update pairs counter
         if len(new_pre_token) != len(pre_token):
-            # update pairs counter
+            
             for index in range(0, len(pre_token) - 1):
                 bp1, bp2 = pre_token[index], pre_token[index + 1]
                 pairs_to_update.add((bp1, bp2))
@@ -116,8 +115,7 @@ def perform_train(pre_tokens_to_freq, pair_counter, pair_heap):
                 pairs_to_update.add((bp1, bp2))
                 pair_counter[(bp1, bp2)] += count
 
-        
-        
+    # since pair counter is updated, old heap entries are stale, need to push fresh ones
     for bp1, bp2 in pairs_to_update:
         count = pair_counter[(bp1, bp2)]
         heapq.heappush(pair_heap, Lexicographic_Compare(count, bp1, bp2))

@@ -1,0 +1,114 @@
+_wandb:
+    value:
+        cli_version: 0.25.1
+        e:
+            gbp6k99f9nnfo03yhj2mxnq9mz5a1x14:
+                apple:
+                    ecpuCores: 4
+                    gpuCores: 8
+                    memoryGb: 16
+                    name: Apple M1
+                    pcpuCores: 4
+                    ramTotalBytes: "17179869184"
+                    swapTotalBytes: "9663676416"
+                codePath: src/training.py
+                codePathLocal: src/training.py
+                cpu_count: 8
+                cpu_count_logical: 8
+                disk:
+                    /:
+                        total: "994662584320"
+                        used: "861615550464"
+                email: nathanmhitt@gmail.com
+                executable: /Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/.venv/bin/python3
+                git:
+                    commit: 4947d6567980002c6e97780ab34f935504f8de3e
+                    remote: https://github.com/NathanHitt/Transformer.git
+                host: Nathans-MacBook-Air-3.local
+                memory:
+                    total: "17179869184"
+                os: macOS-15.7.4-arm64-arm-64bit
+                program: /Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/src/training.py
+                python: CPython 3.12.1
+                root: /Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics
+                startedAt: "2026-11-27T03:57:57.104987Z"
+                writerId: gbp6k99f9nnfo03yhj2mxnq9mz5a1x14
+        m: []
+        python_version: 3.12.1
+        t:
+            "1":
+                - 1
+            "2":
+                - 1
+            "3":
+                - 2
+                - 16
+                - 61
+            "4": 3.12.1
+            "5": 0.25.1
+            "12": 0.25.1
+            "13": darwin-arm64
+adam_betas:
+    value:
+        - 0.9
+        - 0.95
+adam_eps:
+    value: 1e-08
+adam_weight_decay:
+    value: 0.1
+batch_size:
+    value: 8
+d_ff:
+    value: 352
+d_model:
+    value: 128
+data_path:
+    value: /Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/data/tinystories_train.bin
+dataset_tokens:
+    value: 541229347
+device:
+    value: mps
+dtype:
+    value: torch.float32
+eval_interval:
+    value: 250
+head_dim:
+    value: 32
+lr:
+    value: 0.001
+lr_cutoff_iter:
+    value: 1000
+max_l2_norm:
+    value: 1
+max_lr:
+    value: 0.001
+max_seq_len:
+    value: 64
+min_lr:
+    value: 0.0001
+num_epochs:
+    value: 1
+num_heads:
+    value: 4
+num_iters:
+    value: 1000
+num_layers:
+    value: 2
+num_parameters:
+    value: 2962048
+num_trainable_parameters:
+    value: 2962048
+theta:
+    value: 10000
+tokens_per_batch:
+    value: 512
+total_training_tokens:
+    value: 512000
+val_data_path:
+    value: /Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/data/tinystories_valid.bin
+vocab_path:
+    value: vocab.pkl
+vocab_size:
+    value: 10000
+warmup_iters:
+    value: 50

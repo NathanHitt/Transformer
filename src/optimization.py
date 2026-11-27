@@ -192,7 +192,7 @@ def get_batches(
 
         targets = torch.tensor(targets, dtype = torch.long, device = device)
 
-        yield input, targets
+        yield inputs, targets
 
 
 def save_checkpoint(model: nn.Module, optimizer: torch.optim.Optimizer, iteration: int, out):

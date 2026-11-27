@@ -152,8 +152,8 @@ class Tokenizer:
 
 
 
-input_path = "data/TinyStoriesV2-GPT4-train.txt"
-output_path = "data/tinystories_train.bin"
+input_path = "data/TinyStoriesV2-GPT4-valid.txt"
+output_path = "data/tinystories_valid.bin"
 
 
 

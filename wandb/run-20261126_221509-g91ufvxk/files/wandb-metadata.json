@@ -1,0 +1,37 @@
+{
+  "os": "macOS-15.7.4-arm64-arm-64bit",
+  "python": "CPython 3.12.1",
+  "startedAt": "2026-11-27T04:15:09.290557Z",
+  "program": "/Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/src/training.py",
+  "codePath": "src/training.py",
+  "codePathLocal": "src/training.py",
+  "git": {
+    "remote": "https://github.com/NathanHitt/Transformer.git",
+    "commit": "4947d6567980002c6e97780ab34f935504f8de3e"
+  },
+  "email": "nathanmhitt@gmail.com",
+  "root": "/Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics",
+  "host": "Nathans-MacBook-Air-3.local",
+  "executable": "/Users/nathanhittesdorf/Desktop/CS336 Language Modeling/assignment1-basics/.venv/bin/python3",
+  "cpu_count": 8,
+  "cpu_count_logical": 8,
+  "disk": {
+    "/": {
+      "total": "994662584320",
+      "used": "862750949376"
+    }
+  },
+  "memory": {
+    "total": "17179869184"
+  },
+  "apple": {
+    "name": "Apple M1",
+    "ecpuCores": 4,
+    "pcpuCores": 4,
+    "gpuCores": 8,
+    "memoryGb": 16,
+    "swapTotalBytes": "10737418240",
+    "ramTotalBytes": "17179869184"
+  },
+  "writerId": "wevps6hnuk36943htt4rojd4z6pvxqo4"
+}

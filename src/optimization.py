@@ -166,33 +166,39 @@ def get_batch(x: np.ndarray, batch_size: int, context_length: int, device = None
 
     return input, target
 
-def get_batches(
+def batch_generator(
     data,
     batch_size: int,
     context_length: int,
     device = None,
-    shuffle: bool = True
+    shuffle: bool = True,
+    infinite: bool = False
 ):
     starts = np.arange(0, len(data) - context_length, context_length)
 
-    if shuffle:
-        np.random.shuffle(starts)
+    while True:
+        if shuffle:
+            np.random.shuffle(starts)
 
-    for i in range(0, len(starts), batch_size):
-        batch_starts = starts[i: i + batch_size]
+        for i in range(0, len(starts), batch_size):
+            batch_starts = starts[i: i + batch_size]
 
-        indices = (
-            batch_starts[:, None] + np.arange(context_length)
-        )
+            indices = (
+                batch_starts[:, None] + np.arange(context_length)
+            )
 
-        inputs = data[indices]
-        targets = data[indices + 1]
+            inputs = data[indices]
+            targets = data[indices + 1]
 
-        inputs = torch.tensor(inputs, dtype = torch.long, device = device)
+            inputs = torch.tensor(inputs, dtype = torch.long, device = device)
 
-        targets = torch.tensor(targets, dtype = torch.long, device = device)
+            targets = torch.tensor(targets, dtype = torch.long, device = device)
 
-        yield inputs, targets
+            yield inputs, targets
+
+        if not infinite:
+            break
+
 
 
 def save_checkpoint(model: nn.Module, optimizer: torch.optim.Optimizer, iteration: int, out):

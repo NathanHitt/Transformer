@@ -1,0 +1,4 @@
+wandb_version: 1
+
+max_lr:
+  value: 0.0001
